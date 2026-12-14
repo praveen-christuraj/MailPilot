@@ -1,6 +1,6 @@
 """Account-scoped repositories. Every query filters by account_id — isolation enforced here."""
 from __future__ import annotations
-import json, uuid
+import uuid
 from mailpilot.storage.database import get_connection
 from mailpilot.storage.models import Account, MessageMeta
 from mailpilot.core.exceptions import AccountIsolationError

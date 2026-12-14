@@ -3,8 +3,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from config.settings import OLLAMA_MODEL
-from mailpilot.ai.ollama_client import health_check
+from mailpilot.ai.llm import health_check, provider_label
 from mailpilot.core.account_manager import AccountManager
 from mailpilot.core.config_loader import setup_logging
 from mailpilot.storage.database import init_db
@@ -63,9 +62,9 @@ def _render_home() -> None:
         st.markdown('<div class="mp-section-copy">You can explore the dashboard before connecting an account. MailPilot will not change Gmail while you set it up.</div>', unsafe_allow_html=True)
         step_cols = st.columns(3, gap="medium")
         step_items = [
-            ("01", "Prepare the local tools", "Run MailPilot and Ollama on your computer, then install the local model."),
+            ("01", "Prepare your AI provider", "Run MailPilot with a local Ollama model or a cloud model configured in .env."),
             ("02", "Connect a Gmail account", "Add Google's Desktop OAuth client and approve the account in Accounts."),
-            ("03", "Fetch and review", "Choose a bounded inbox sync, then open messages and review local-AI suggestions."),
+            ("03", "Fetch and review", "Choose a bounded inbox sync, then open messages and review AI suggestions."),
         ]
         for col, (number, title, body) in zip(step_cols, step_items):
             with col:
@@ -110,17 +109,20 @@ def _render_home() -> None:
         with status_right:
             st.markdown(
                 '<div class="mp-status-card" style="padding:1rem 1.1rem">'
-                '<div style="font-weight:800;color:#17223f;margin-bottom:.4rem">Local AI</div>'
+                '<div style="font-weight:800;color:#17223f;margin-bottom:.4rem">AI provider</div>'
                 f'<div>{status_pill(model_status, model_tone)}</div>'
-                f'<div style="font-size:.82rem;color:#68748d;margin-top:.55rem">{escape(OLLAMA_MODEL)} · Ollama on this machine</div>'
+                f'<div style="font-size:.82rem;color:#68748d;margin-top:.55rem">{escape(provider_label())}</div>'
                 f'<div style="font-size:.82rem;color:#68748d;margin-top:.35rem">{len(pending_approvals)} approvals awaiting review · write actions remain gated</div>'
                 '</div>',
                 unsafe_allow_html=True,
             )
             if not health["available"]:
-                st.caption("Start Ollama to use summaries, classification, and reply suggestions. Browsing synced mail still works.")
+                st.caption("Configure AI_PROVIDER / AI_BASE_URL / AI_API_KEY / AI_MODEL in .env to enable summaries, classification, and reply suggestions. Browsing synced mail still works.")
             elif not health["model_installed"]:
-                st.caption(f"Install the model once with: `ollama pull {escape(OLLAMA_MODEL)}`")
+                if health.get("provider") == "ollama":
+                    st.caption(f"Install the model once with: `ollama pull {escape(str(health.get('model')))}`")
+                else:
+                    st.caption(f"Model '{escape(str(health.get('model')))}' was not found at the configured endpoint. Check AI_MODEL and AI_BASE_URL.")
 
         recent = message_repo.list_for_account(account_id, 5)
         if recent:
@@ -141,7 +143,7 @@ def _render_home() -> None:
     st.write("")
     feature_cols = st.columns(3, gap="medium")
     features = [
-        ("⌁", "Private local AI", "Summaries, categories, and reply suggestions run through Ollama on your machine — no hosted AI fallback."),
+        ("⌁", "Any AI provider", "Summaries, categories, and reply suggestions run through the model you configure in .env — local Ollama or any compatible cloud API."),
         ("✓", "Review before change", "Cleanup suggestions are per-message. Approval, dry-run, scope checks, and a write kill-switch protect Gmail."),
         ("✉", "Drafts stay yours", "MailPilot can prepare and save a local draft for you to edit. It never sends a reply automatically."),
     ]
@@ -227,6 +229,7 @@ page_groups = {
         st.Page(_render_home, title="Home", icon="🏠", url_path="home", default=True),
         st.Page("pages/2_Inbox_Overview.py", title="Inbox", icon="📨", url_path="inbox"),
         st.Page("pages/3_Email_Review.py", title="Review & triage", icon="🧠", url_path="review"),
+        st.Page("pages/10_AI_Assistant.py", title="Ask MailPilot", icon="🤖", url_path="assistant"),
     ],
     "Manage": [
         st.Page("pages/4_Cleanup_Review.py", title="Cleanup review", icon="🧹", url_path="cleanup"),

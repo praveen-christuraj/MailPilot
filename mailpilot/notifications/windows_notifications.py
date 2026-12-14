@@ -10,6 +10,6 @@ def notify(title: str, message: str, enabled: bool = False, priority: str = "nor
         from plyer import notification
         notification.notify(title=title, message=message, app_name="MailPilot Local", timeout=10)
         return True
-    except Exception as e:
+    except Exception:
         log.info("Notification fallback (plyer unavailable): %s — %s", title, message[:80])
         return False

@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from mailpilot.gmail.message_service import search_message_ids, get_metadata
 from mailpilot.policy.rules import is_excluded, estimate_recoverable
-from mailpilot.storage.repositories import CleanupRepository, AnalysisRepository
+from mailpilot.storage.repositories import CleanupRepository
 
 log = logging.getLogger(__name__)
 DEFAULT_QUERIES = ["older_than:1y has:attachment", "category:promotions older_than:6m", "category:updates older_than:1y", "has:attachment larger:10M"]

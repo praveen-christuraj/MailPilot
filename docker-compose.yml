@@ -14,8 +14,13 @@ services:
       MAILPILOT_IN_DOCKER: "1"
       MAILPILOT_DATA_DIR: "/data"
       MAILPILOT_OAUTH_CLIENT_PATH: "/run/secrets/google_oauth_client.json"
-      OLLAMA_BASE_URL: "http://ollama:11434"
-      OLLAMA_MODEL: "qwen3:1.7b"
+      # AI provider: values come from the project .env (Compose substitution),
+      # defaulting to the private in-network Ollama service.
+      AI_PROVIDER: ${AI_PROVIDER:-ollama}
+      AI_BASE_URL: ${AI_BASE_URL:-http://ollama:11434}
+      AI_MODEL: ${AI_MODEL:-qwen3:1.7b}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_TIMEOUT_SECONDS: ${AI_TIMEOUT_SECONDS:-300}
       GMAIL_SCOPE_PHASE: "readonly"
     volumes:
       - mailpilot-data:/data

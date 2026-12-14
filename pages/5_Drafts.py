@@ -7,7 +7,7 @@ from config.settings import ACTIONS_ENABLED, GMAIL_SCOPE_PHASE
 from mailpilot.ai.summarizer import draft_reply
 from mailpilot.gmail.message_service import get_full_text
 from mailpilot.storage.repositories import LocalDraftRepository, MessageRepository
-from mailpilot.ui import callout, escape, page_header
+from mailpilot.ui import callout, escape, page_header, status_pill
 
 page_header(
     "DRAFTS",

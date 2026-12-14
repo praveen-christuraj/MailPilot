@@ -1,9 +1,8 @@
 """Message review, bounded local-AI triage, thread summaries, and reply suggestions."""
 import streamlit as st
 
-from config.settings import OLLAMA_MODEL
 from mailpilot.ai.classifier import classify_email
-from mailpilot.ai.ollama_client import health_check
+from mailpilot.ai.llm import current_model_name, health_check
 from mailpilot.ai.summarizer import summarize_email, summarize_thread
 from mailpilot.gmail.message_service import get_full_text, get_thread_texts
 from mailpilot.reporting.reports import record_run
@@ -27,7 +26,7 @@ account_email = st.session_state.get("account_email", "")
 model_status = health_check()
 model_ready = model_status["available"] and model_status["model_installed"]
 st.markdown(
-    f"Account: **{escape(account_email)}** &nbsp; {status_pill('Local model ready' if model_ready else 'Local model needs setup', 'green' if model_ready else 'amber')} &nbsp; <span class='mp-muted'>{escape(OLLAMA_MODEL)}</span>",
+    f"Account: **{escape(account_email)}** &nbsp; {status_pill('AI ready' if model_ready else 'AI needs setup', 'green' if model_ready else 'amber')} &nbsp; <span class='mp-muted'>{escape(current_model_name())}</span>",
     unsafe_allow_html=True,
 )
 
@@ -64,7 +63,7 @@ with st.expander("Batch triage · local AI, read-only", expanded=False):
                 scanned=batch_n,
                 analysed=result["analysed"],
                 skipped=result["skipped"],
-                notes="manual bounded batch; local Ollama only",
+                notes=f"manual bounded batch; model={current_model_name()}",
             )
             st.success(f"Analysed {result['analysed']}; skipped {result['skipped']}. No Gmail writes occurred.")
             st.rerun()
@@ -124,14 +123,14 @@ with st.container(border=True):
         if action_cols[0].button("Summarise", key=f"review_summarise_{message_id}", use_container_width=True):
             try:
                 result = summarize_email(st.session_state.get("subject", ""), body)
-                analysis_repo.save_summary(account_id, message_id, result.summary, OLLAMA_MODEL)
+                analysis_repo.save_summary(account_id, message_id, result.summary, current_model_name())
                 st.session_state[f"review_summary_{account_id}_{message_id}"] = result.summary
             except Exception as exc:
                 st.error(f"Summary failed: {exc}")
         if action_cols[1].button("Classify", key=f"review_classify_{message_id}", use_container_width=True):
             try:
                 result = classify_email(st.session_state.get("subject", ""), st.session_state.get("sender", ""), body)
-                analysis_repo.save(account_id, message_id, result.category, result.priority, None, result.requires_reply, result.confidence, OLLAMA_MODEL)
+                analysis_repo.save(account_id, message_id, result.category, result.priority, None, result.requires_reply, result.confidence, current_model_name())
                 st.session_state[f"review_classification_{account_id}_{message_id}"] = {
                     "category": result.category,
                     "priority": result.priority,
@@ -151,7 +150,7 @@ with st.container(border=True):
                 else:
                     thread_messages = get_thread_texts(account_id, thread_id)
                     result = summarize_thread(thread_messages)
-                    analysis_repo.save_summary(account_id, message_id, result.summary, OLLAMA_MODEL)
+                    analysis_repo.save_summary(account_id, message_id, result.summary, current_model_name())
                     st.session_state[f"thread_summary_{account_id}_{message_id}"] = {
                         "summary": result.summary,
                         "count": len(thread_messages),

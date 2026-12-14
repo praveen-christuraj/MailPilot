@@ -1,8 +1,7 @@
 """In-app setup manual with readiness checks, install variants, and illustrated workflow examples."""
 import streamlit as st
 
-from config.settings import OLLAMA_MODEL
-from mailpilot.ai.ollama_client import health_check
+from mailpilot.ai.llm import current_model_name, health_check, provider_label
 from mailpilot.core.account_manager import AccountManager
 from mailpilot.core.paths import oauth_client_path
 from mailpilot.gmail.auth import is_docker
@@ -36,12 +35,12 @@ with status_cols[0]:
         st.caption("Install mode")
 with status_cols[1]:
     with st.container(border=True):
-        st.markdown(status_pill("Ollama ready" if health["available"] else "Ollama offline", "green" if health["available"] else "amber"), unsafe_allow_html=True)
-        st.caption("Local model service")
+        st.markdown(status_pill("AI provider ready" if health["available"] else "AI provider unreachable", "green" if health["available"] else "amber"), unsafe_allow_html=True)
+        st.caption(str(health.get("provider") or "provider"))
 with status_cols[2]:
     with st.container(border=True):
-        st.markdown(status_pill("Model installed" if model_ready else "Model needed", "green" if model_ready else "amber"), unsafe_allow_html=True)
-        st.caption(OLLAMA_MODEL)
+        st.markdown(status_pill("Model available" if model_ready else "Model unavailable", "green" if model_ready else "amber"), unsafe_allow_html=True)
+        st.caption(current_model_name())
 with status_cols[3]:
     with st.container(border=True):
         st.markdown(status_pill(f"{connected_count} connected", "green" if connected_count else "amber"), unsafe_allow_html=True)
@@ -51,26 +50,37 @@ st.write("")
 with st.expander("1 · Install and start MailPilot", expanded=not connected_count):
     st.markdown("### Choose the way you run it")
     install_mode = st.radio(
-        "Installation method",
-        ["Native Windows", "Docker Compose"],
+        "How do you want to run MailPilot?",
+        ["Native Windows", "Docker Compose", "Cloud AI API"],
         index=1 if is_docker() else 0,
         horizontal=True,
         label_visibility="collapsed",
     )
     if install_mode == "Native Windows":
-        st.markdown("**You need:** Windows, Python 3.11 x64, and Ollama installed and running.")
+        st.markdown("**You need:** Windows, Python 3.11 x64, and a local Ollama model (or a cloud API key in .env).")
         st.code("ollama pull qwen3:1.7b\n.\\Start-MailPilot.ps1", language="powershell")
         st.caption("The start script creates a local virtual environment and opens MailPilot at http://127.0.0.1:8501. You can also double-click Start-MailPilot.bat.")
+    elif install_mode == "Cloud AI API":
+        st.markdown(
+            "**You need:** an API key for any compatible model provider. Copy `.env.example` to `.env`, then set:\n\n"
+            "```\nAI_PROVIDER=openai\nAI_BASE_URL=https://api.openai.com/v1\nAI_API_KEY=sk-...\nAI_MODEL=gpt-4o-mini\n```\n\n"
+            "The same fields work for DeepSeek, Groq, Mistral, Together, OpenRouter, LM Studio, vLLM, Anthropic, Gemini, and Azure. "
+            "See docs/AI_PROVIDERS.md for a full table of endpoints."
+        )
+        st.caption("If you choose a cloud provider, the email text you ask about is sent to that provider. Use Ollama for fully on-device inference.")
     else:
         st.markdown("**You need:** Docker Desktop installed and running. From the project folder, run:")
         st.code("New-Item -ItemType Directory -Force .\\secrets | Out-Null\ndocker compose up -d --build\ndocker compose exec ollama ollama pull qwen3:1.7b", language="powershell")
         st.caption("Open http://127.0.0.1:8501. Only the dashboard is published to your local computer; Ollama remains inside the private Compose network.")
     if not health["available"]:
-        callout("Ollama is not responding yet. Start the local Ollama app/service, then refresh this page. Gmail browsing still works without AI.", "warm")
+        callout("The AI provider is not responding yet. Check AI_PROVIDER / AI_BASE_URL / AI_API_KEY / AI_MODEL in .env, then refresh. Gmail browsing still works without AI.", "warm")
     elif not health["model_installed"]:
-        callout(f"Ollama is running, but `{OLLAMA_MODEL}` is missing. Run `ollama pull {OLLAMA_MODEL}` once.", "warm")
+        if health.get("provider") == "ollama":
+            callout(f"Ollama is running, but `{current_model_name()}` is missing. Run `ollama pull {current_model_name()}` once.", "warm")
+        else:
+            callout(f"Model `{current_model_name()}` was not found at the configured endpoint. Verify AI_MODEL and API-key access.", "warm")
     else:
-        callout(f"Local AI is ready. MailPilot is using `{OLLAMA_MODEL}` through Ollama on this device.", "aqua")
+        callout(f"AI is ready. MailPilot is using `{provider_label()}`.", "aqua")
 
 with st.expander("2 · Prepare Gmail OAuth access", expanded=not client_path.exists()):
     st.markdown("### Create a Google OAuth Desktop app client")
@@ -157,8 +167,8 @@ with st.expander("Safety, scheduling, and troubleshooting"):
         "- Automatic replies and sending are not implemented. Permanent deletion and empty-Trash actions are not implemented.\n"
         "- Original message bodies are not persisted; locally saved reply drafts are kept in the local MailPilot database.\n\n"
         "**If something is not ready**\n"
-        "- Ollama offline: start Ollama and refresh this page.\n"
-        "- Model missing: run `ollama pull " + OLLAMA_MODEL + "`.\n"
+        "- AI provider unreachable: check AI_PROVIDER / AI_BASE_URL / AI_API_KEY / AI_MODEL in .env, then refresh.\n"
+        "- Model missing: for Ollama run `ollama pull " + current_model_name() + "`; for cloud providers verify AI_MODEL.\n"
         "- Gmail sign-in fails: verify the OAuth Desktop JSON path, Gmail API enablement, consent-screen test-user list, and the mode-specific redirect instructions in the OAuth guide."
     )
     st.page_link("pages/7_Settings.py", label="Open Settings", icon="⚙️")

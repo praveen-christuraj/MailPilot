@@ -1,5 +1,7 @@
 # MailPilot Local — Detailed Implementation Plan
 
+> **Superseded in part (December 2026):** the application is now provider-agnostic. The original plan required Ollama-only inference and forbade hosted AI. That constraint is replaced by `AI_PROVIDER` / `AI_BASE_URL` / `AI_API_KEY` / `AI_MODEL` configuration, with local Ollama as the default and cloud providers opt-in. See [`AI_PROVIDERS.md`](AI_PROVIDERS.md) and [`FUTURE_ROADMAP.md`](FUTURE_ROADMAP.md). The Gmail safety, approval, scope, and data-minimisation rules in this plan still apply.
+
 **Document version:** 1.0
 **Prepared:** 14 December 2026
 **Target:** Windows laptop, local-first development and testing

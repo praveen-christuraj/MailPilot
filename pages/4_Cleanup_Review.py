@@ -4,7 +4,7 @@ import streamlit as st
 from config.settings import ACTIONS_ENABLED, GMAIL_SCOPE_PHASE
 from mailpilot.reporting.reports import record_run
 from mailpilot.storage.database import get_connection
-from mailpilot.storage.repositories import ApprovalRepository, CleanupRepository, MessageRepository
+from mailpilot.storage.repositories import CleanupRepository, MessageRepository
 from mailpilot.ui import callout, escape, format_bytes, page_header, status_pill
 from mailpilot.workflows.approval_workflow import (
     decide_approval,

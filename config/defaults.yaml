@@ -1,12 +1,19 @@
-# MailPilot Local defaults — no secrets in this file.
+# MailPilot defaults — no secrets in this file. .env overrides these values.
+ai:
+  # ollama | openai | openai_compatible | anthropic | gemini | azure
+  provider: "ollama"
+  base_url: ""          # empty = provider default (Ollama: http://127.0.0.1:11434)
+  model: ""             # empty = provider default (Ollama: qwen3:1.7b)
+  timeout_seconds: 300
+  temperature: 0.1
+  max_tokens: 1200
+  json_mode: true
+  api_style: "openai"   # openai | azure (only used when provider=azure)
 ollama:
   base_url: "http://127.0.0.1:11434"
   model: "qwen3:1.7b"
-  timeout_seconds: 120
+  timeout_seconds: 300
   concurrency: 1
-ai:
-  provider: "ollama"
-  cloud_fallback: false
 gmail:
   scope_phase: "readonly"   # readonly | modify | compose | send
   sync_max_messages: 25
