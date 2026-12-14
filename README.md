@@ -9,8 +9,9 @@ Local-first Gmail management assistant. The dashboard, database, application log
 - Multiple Gmail accounts with separate credentials and account-scoped data.
 - Read-only Gmail scope by default; bounded inbox sync and message metadata.
 - Local Ollama + Qwen3 1.7B for classification, summaries, and reply suggestions; no cloud fallback.
-- Cleanup recommendations with exclusions, estimates, and per-item review.
-- Writes are behind approval records, dry-run defaults, a kill-switch, idempotency checks, and audit logging. Permanent deletion is not implemented.
+- A Gmail-style two-pane inbox, in-app setup manual, illustrated workflow examples, and account-scoped local reply drafts.
+- Cleanup recommendations with exclusions, estimates, and per-item review. Scheduled scans are not enabled.
+- Writes are behind approval records, dry-run defaults, a kill-switch, idempotency checks, and audit logging. Permanent deletion and automatic sending are not implemented.
 - SQLite, run history, CSV/JSON exports, and optional notifications.
 
 ## Choose how to run
@@ -61,18 +62,23 @@ For Gmail, follow [`docs/OAUTH_SETUP.md`](docs/OAUTH_SETUP.md) and put the OAuth
 4. **Cleanup Review** to generate and review recommendations. No message is changed without approval and an enabled write configuration.
 5. **Reports** for digest, run history, audit log, and exports.
 
+## In-app guide and workspace
+
+When MailPilot opens, the **Getting started** page walks through local setup, Gmail OAuth, first inbox sync, review, drafts, and cleanup. **Automations** shows what is currently manual and which background features are not active. The dashboard includes a custom MailPilot app mark and tab icon; frosted/liquid-glass styling is reserved for navigation and controls so email content stays opaque and legible.
+
 ## Safety and scope
 
 - Gmail uses `readonly` scope by default. Scope upgrades require explicit configuration and reconnecting OAuth.
 - Full-mail scope is forbidden; permanent delete, empty Trash, and delete-all are unavailable.
+- Original Gmail bodies are fetched on demand and not persisted; local reply drafts are stored on-device until the user deletes them.
 - Email is untrusted input to local AI; the model cannot access Gmail action tools.
 - Writes are human-approved and kill-switch gated; dry-run is the default.
 - Docker dashboard is bound to host loopback (`127.0.0.1`); do not change it to `0.0.0.0` unless you intend network exposure.
 
 ## Project layout
 
-`app.py` and `pages/` contain Streamlit UI; `mailpilot/` separates core, Gmail, AI, policy, workflows, storage, notifications, and reporting; `config/` contains non-secret defaults; `docs/` contains setup, safety, plan, and Docker guides.
+`app.py`, `pages/`, and `mailpilot/ui.py` contain the Streamlit workspace and shared theme; `assets/` holds the app icon and in-app illustrations; other `mailpilot/` packages separate core, Gmail, AI, policy, workflows, storage, notifications, and reporting; `config/` contains non-secret defaults; `docs/` contains setup, safety, plan, and Docker guides.
 
 ## Verification
 
-Unit and integration tests are present under `tests/`. They were not run for this task, as requested. Docker engine/Compose is unavailable in the coding sandbox, so image build and `docker compose config` could not be run here; validate using the first-run commands on your Windows machine.
+No pytest suite or GitHub checks were run for this task, as requested. Python syntax and a local Streamlit page-render smoke check were used; Docker engine/Compose is unavailable in the coding sandbox, so image build and `docker compose config` could not be run here. Validate the first-run commands on your Windows machine before enabling Gmail writes.

@@ -4,7 +4,7 @@ import sqlite3, logging
 from mailpilot.core.paths import db_path
 
 log = logging.getLogger(__name__)
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS schema_version(version INTEGER PRIMARY KEY);
@@ -43,6 +43,17 @@ CREATE TABLE IF NOT EXISTS drafts(
   id INTEGER PRIMARY KEY AUTOINCREMENT, account_id TEXT NOT NULL, gmail_draft_id TEXT,
   thread_id TEXT, recipient TEXT, subject TEXT, status TEXT DEFAULT 'local',
   updated_at TEXT DEFAULT (datetime('now')));
+CREATE TABLE IF NOT EXISTS local_drafts(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  account_id TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  source_message_id TEXT,
+  recipient TEXT,
+  subject TEXT,
+  body TEXT NOT NULL,
+  tone TEXT NOT NULL DEFAULT 'professional',
+  created_at TEXT DEFAULT (datetime('now')),
+  updated_at TEXT DEFAULT (datetime('now')));
+CREATE INDEX IF NOT EXISTS idx_local_drafts_account_updated ON local_drafts(account_id, updated_at);
 CREATE TABLE IF NOT EXISTS app_settings(key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT DEFAULT (datetime('now')));
 CREATE TABLE IF NOT EXISTS runs(
   id INTEGER PRIMARY KEY AUTOINCREMENT, account_id TEXT, run_type TEXT NOT NULL,
@@ -65,7 +76,11 @@ def init_db() -> None:
     row = conn.execute("SELECT version FROM schema_version LIMIT 1").fetchone()
     if row is None:
         conn.execute("INSERT INTO schema_version(version) VALUES(?)", (SCHEMA_VERSION,))
-    elif row["version"] != SCHEMA_VERSION:
-        log.warning("DB schema version %s != expected %s — migration needed", row["version"], SCHEMA_VERSION)
+    elif row["version"] < SCHEMA_VERSION:
+        # Schema additions are applied by the idempotent CREATE statements above.
+        conn.execute("UPDATE schema_version SET version=?", (SCHEMA_VERSION,))
+        log.info("Database schema upgraded from %s to %s", row["version"], SCHEMA_VERSION)
+    elif row["version"] > SCHEMA_VERSION:
+        log.warning("DB schema version %s is newer than supported version %s", row["version"], SCHEMA_VERSION)
     conn.commit(); conn.close()
     log.info("Database initialised at %s", db_path())

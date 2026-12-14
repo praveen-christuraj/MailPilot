@@ -15,9 +15,16 @@ from config.settings import ACTIONS_ENABLED, MAX_ACTIONS_PER_DAY, GMAIL_SCOPE_PH
 log = logging.getLogger(__name__)
 
 def request_approval(account_id: str, target_id: str, action: str, item_type: str = "message") -> int:
+    """Create one durable approval per account/target/action; reuse it for dry-run then execution."""
     assert_action_allowed(action)
     key = make_idempotency_key(account_id, target_id, action)
-    return ApprovalRepository().create(account_id, item_type, target_id, action, key)
+    repo = ApprovalRepository()
+    existing = repo.get_by_idempotency_key(key)
+    if existing:
+        if existing["decision"] == "rejected":
+            raise DuplicateActionError("This action was previously rejected for this message; no new approval was created.")
+        return int(existing["id"])
+    return repo.create(account_id, item_type, target_id, action, key)
 
 def decide_approval(approval_id: int, decision: str, user_note: str = "") -> None:
     if decision not in {"approved", "rejected"}:

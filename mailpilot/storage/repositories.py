@@ -37,8 +37,16 @@ class AccountRepository:
         conn = get_connection()
         conn.execute("UPDATE accounts SET display_name=? WHERE id=?", (name, account_id)); conn.commit(); conn.close()
     def delete(self, account_id: str) -> None:
+        """Remove an account and every account-scoped cache/audit row in one transaction."""
         conn = get_connection()
-        conn.execute("DELETE FROM accounts WHERE id=?", (account_id,)); conn.commit(); conn.close()
+        for table in (
+            "messages", "email_analysis", "cleanup_candidates", "approvals", "action_log",
+            "runs", "drafts", "local_drafts", "sync_state",
+        ):
+            conn.execute(f"DELETE FROM {table} WHERE account_id=?", (account_id,))
+        conn.execute("DELETE FROM accounts WHERE id=?", (account_id,))
+        conn.commit()
+        conn.close()
 
 class MessageRepository:
     """All methods require account_id and never return another account's rows."""
@@ -90,6 +98,59 @@ class AnalysisRepository:
         rows = conn.execute("SELECT * FROM email_analysis WHERE account_id=? ORDER BY analysed_at DESC LIMIT ?", (account_id, limit)).fetchall()
         conn.close(); return [dict(r) for r in rows]
 
+class LocalDraftRepository:
+    """Account-scoped local reply drafts. Original Gmail bodies are never stored here."""
+    def list_for_account(self, account_id: str, limit: int = 100):
+        conn = get_connection()
+        rows = conn.execute(
+            "SELECT * FROM local_drafts WHERE account_id=? ORDER BY updated_at DESC LIMIT ?",
+            (account_id, limit),
+        ).fetchall()
+        conn.close()
+        return [dict(row) for row in rows]
+
+    def get_for_account(self, account_id: str, draft_id: int):
+        conn = get_connection()
+        row = conn.execute(
+            "SELECT * FROM local_drafts WHERE account_id=? AND id=?",
+            (account_id, draft_id),
+        ).fetchone()
+        conn.close()
+        if not row:
+            raise AccountIsolationError("Draft not found in this account (isolation check)")
+        return dict(row)
+
+    def save(self, account_id: str, source_message_id: str | None, recipient: str, subject: str,
+             body: str, tone: str = "professional", draft_id: int | None = None) -> int:
+        conn = get_connection()
+        if draft_id is None:
+            cur = conn.execute(
+                """INSERT INTO local_drafts(account_id,source_message_id,recipient,subject,body,tone)
+                   VALUES(?,?,?,?,?,?)""",
+                (account_id, source_message_id, recipient, subject, body, tone),
+            )
+            saved_id = cur.lastrowid
+        else:
+            cur = conn.execute(
+                """UPDATE local_drafts SET source_message_id=?,recipient=?,subject=?,body=?,tone=?,
+                   updated_at=datetime('now') WHERE account_id=? AND id=?""",
+                (source_message_id, recipient, subject, body, tone, account_id, draft_id),
+            )
+            if cur.rowcount != 1:
+                conn.close()
+                raise AccountIsolationError("Draft not found in this account (isolation check)")
+            saved_id = draft_id
+        conn.commit()
+        conn.close()
+        return int(saved_id)
+
+    def delete_for_account(self, account_id: str, draft_id: int) -> bool:
+        conn = get_connection()
+        cur = conn.execute("DELETE FROM local_drafts WHERE account_id=? AND id=?", (account_id, draft_id))
+        conn.commit()
+        conn.close()
+        return cur.rowcount == 1
+
 class CleanupRepository:
     def add_candidate(self, account_id: str, gmail_message_id: str, reason: str, estimated_size: int) -> None:
         conn = get_connection()
@@ -119,6 +180,10 @@ class ApprovalRepository:
     def get(self, approval_id: int):
         conn = get_connection()
         r = conn.execute("SELECT * FROM approvals WHERE id=?", (approval_id,)).fetchone(); conn.close()
+        return dict(r) if r else None
+    def get_by_idempotency_key(self, idempotency_key: str):
+        conn = get_connection()
+        r = conn.execute("SELECT * FROM approvals WHERE idempotency_key=?", (idempotency_key,)).fetchone(); conn.close()
         return dict(r) if r else None
     def list_pending(self, account_id: str):
         conn = get_connection()

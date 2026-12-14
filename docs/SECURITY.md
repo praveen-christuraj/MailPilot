@@ -5,7 +5,7 @@
 1. **Human approval** — Label/archive/Trash/draft/send all require an approval record matching account + target + action. AI output alone can never trigger a write.
 2. **No permanent deletion** — `messages.delete` is not implemented anywhere. Only Trash (reversible) is supported; empty Trash manually in Gmail.
 3. **No full-mail scope** — `https://mail.google.com/` is forbidden in `mailpilot/policy/permissions.py` (asserted at runtime).
-4. **Dry-run default** — Every write workflow previews first. Global kill-switch (`actions.enabled=false` by default) blocks real execution.
+4. **Dry-run default** — Write services default to preview-only. Real execution needs a separate explicit confirmation and the global kill-switch (`actions.enabled=false` by default) must be enabled.
 5. **Idempotency** — Repeated execution of a succeeded action is blocked.
 6. **Account isolation** — Every DB query and Gmail service is scoped to one `account_id`. Approvals for Account A cannot authorise Account B.
 7. **Untrusted email content** — Bodies are delimited in prompts; model instructions inside emails are ignored. Model has no Gmail tools.
@@ -15,7 +15,7 @@
 
 ## Data handling
 
-- Only metadata + analysis are cached. Bodies stay in memory. Attachments are never auto-downloaded.
+- Original Gmail message bodies are fetched on demand and stay in session memory; metadata and analysis are cached. Reply drafts are stored on-device only when the user chooses Save locally and can be deleted from Drafts. Attachments are never auto-downloaded.
 - Sizes shown are Gmail `sizeEstimate` sums — **estimates only**. Trash does not immediately free quota; empty Trash manually in Gmail to permanently remove.
 - Logs record event/account/message-ID/status only — never bodies, tokens, or attachment contents.
 
