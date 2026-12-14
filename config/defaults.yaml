@@ -1,0 +1,32 @@
+# MailPilot Local defaults — no secrets in this file.
+ollama:
+  base_url: "http://127.0.0.1:11434"
+  model: "qwen3:1.7b"
+  timeout_seconds: 120
+  concurrency: 1
+ai:
+  provider: "ollama"
+  cloud_fallback: false
+gmail:
+  scope_phase: "readonly"   # readonly | modify | compose | send
+  sync_max_messages: 25
+  default_query: "in:inbox newer_than:30d"
+triage:
+  batch_size: 15
+  confidence_threshold: 0.6
+cleanup:
+  queries:
+    - "older_than:1y has:attachment"
+    - "category:promotions older_than:6m"
+    - "category:updates older_than:1y"
+    - "has:attachment larger:10M"
+  dry_run_default: true
+actions:
+  enabled: false            # global kill switch; enable only after approval workflow tested
+  max_per_day: 10
+notifications:
+  enabled: false
+  priorities: ["urgent", "high"]
+dashboard:
+  host: "127.0.0.1"
+  port: 8501
