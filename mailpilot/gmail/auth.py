@@ -73,16 +73,21 @@ def run_oauth_flow() -> str:
 # the full URL (or just the code) back into the app → exchange for tokens here.
 MANUAL_REDIRECT_URI = "http://localhost:8765/"
 
-def get_authorization_url() -> str:
-    """Returns the Google auth URL for the manual flow. Does not open any browser."""
+def start_manual_oauth() -> tuple[str, str | None]:
+    """Returns (auth_url, code_verifier) for the manual flow. Does not open any browser."""
     client_path = oauth_client_path()
     if not client_path.exists():
         raise OAuthNotConfiguredError(f"OAuth client not found at {client_path}. See docs/OAUTH_SETUP.md.")
     flow = InstalledAppFlow.from_client_secrets_file(str(client_path), scopes=get_scopes(), redirect_uri=MANUAL_REDIRECT_URI)
     url, _state = flow.authorization_url(access_type="offline", prompt="consent", include_granted_scopes="true")
+    return url, getattr(flow, "code_verifier", None)
+
+def get_authorization_url() -> str:
+    """Returns the Google auth URL for the manual flow. Does not open any browser."""
+    url, _ = start_manual_oauth()
     return url
 
-def exchange_code_for_refresh_token(pasted: str) -> str:
+def exchange_code_for_refresh_token(pasted: str, code_verifier: str | None = None) -> str:
     """Exchanges a pasted redirect URL (or bare code) for a refresh token."""
     from urllib.parse import urlparse, parse_qs
     code = (pasted or "").strip()
@@ -96,6 +101,8 @@ def exchange_code_for_refresh_token(pasted: str) -> str:
     if not client_path.exists():
         raise OAuthNotConfiguredError(f"OAuth client not found at {client_path}. See docs/OAUTH_SETUP.md.")
     flow = InstalledAppFlow.from_client_secrets_file(str(client_path), scopes=get_scopes(), redirect_uri=MANUAL_REDIRECT_URI)
+    if code_verifier:
+        flow.code_verifier = code_verifier
     flow.fetch_token(code=code)
     creds = flow.credentials
     if not creds.refresh_token:
@@ -111,7 +118,14 @@ def build_credentials(account_id: str, client_id: str, client_secret: str) -> Cr
     refresh = _load_refresh_token(account_id)
     if not refresh:
         raise TokenRefreshError(f"No stored credentials for account {account_id}. Please connect the account first.")
-    creds = Credentials(token=None, refresh_token=refresh, client_id=client_id, client_secret=client_secret, scopes=get_scopes())
+    creds = Credentials(
+        token=None,
+        refresh_token=refresh,
+        token_uri="https://oauth2.googleapis.com/token",
+        client_id=client_id,
+        client_secret=client_secret,
+        scopes=get_scopes(),
+    )
     try:
         creds.refresh(Request())
     except Exception as e:

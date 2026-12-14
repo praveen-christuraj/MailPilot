@@ -2,7 +2,7 @@
 Native: browser auto-flow. Docker: manual code flow (URL → paste redirect URL)."""
 import streamlit as st
 from mailpilot.core.account_manager import AccountManager
-from mailpilot.gmail.auth import run_oauth_flow, get_authorization_url, exchange_code_for_refresh_token, _store_refresh_token, delete_stored_credentials, is_docker
+from mailpilot.gmail.auth import run_oauth_flow, start_manual_oauth, exchange_code_for_refresh_token, _store_refresh_token, delete_stored_credentials, is_docker
 from mailpilot.gmail.account_service import test_account, get_profile
 from mailpilot.core.paths import oauth_client_path
 
@@ -54,7 +54,10 @@ display_name = st.text_input("Display name (e.g. Personal / Work)", value="Perso
 if is_docker():
     st.info("🐳 Docker mode detected — using the manual OAuth flow (the container cannot open your browser).")
     if st.button("🔗 Step 1: Generate Google sign-in URL"):
-        try: st.session_state["auth_url"] = get_authorization_url()
+        try:
+            url, verifier = start_manual_oauth()
+            st.session_state["auth_url"] = url
+            st.session_state["oauth_code_verifier"] = verifier
         except Exception as e: st.error(str(e))
     if st.session_state.get("auth_url"):
         st.write("**Step 2:** Open this URL in your host browser, sign in, and Allow:")
@@ -63,8 +66,10 @@ if is_docker():
         pasted = st.text_area("Redirect URL (or just the code)", height=80)
         if st.button("✅ Step 4: Complete connection"):
             try:
-                refresh = exchange_code_for_refresh_token(pasted)
+                refresh = exchange_code_for_refresh_token(pasted, code_verifier=st.session_state.get("oauth_code_verifier"))
                 email, name = _register_from_refresh(refresh, display_name)
+                st.session_state.pop("auth_url", None)
+                st.session_state.pop("oauth_code_verifier", None)
                 st.success(f"✅ Connected {email} as '{name}'"); st.rerun()
             except Exception as e: st.error(f"OAuth failed: {e}")
 else:
