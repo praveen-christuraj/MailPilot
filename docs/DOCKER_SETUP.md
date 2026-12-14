@@ -1,12 +1,12 @@
 # Docker setup (Windows / Docker Desktop)
 
-MailPilot runs as two Compose services: the Streamlit dashboard (`mailpilot`) and local Ollama inference (`ollama`). SQLite and refresh-token fallback files persist in the `mailpilot-data` named volume; Ollama model files persist in `mailpilot-ollama-models`.
+MailPilot runs as the Streamlit dashboard (`mailpilot`) plus an **optional** Ollama service (`ollama`). SQLite and refresh-token fallback files persist in the `mailpilot-data` named volume. If you opt into bundled Ollama, its model files persist in `mailpilot-ollama-models`.
 
-The AI provider is configurable. Compose reads `.env` for `AI_PROVIDER`, `AI_BASE_URL`, `AI_MODEL`, `AI_API_KEY`, and `AI_TIMEOUT_SECONDS`, defaulting to the private Ollama service. To use a cloud model instead, set those values in `.env` before `docker compose up`; the `ollama` service can then be stopped to save resources. See [`AI_PROVIDERS.md`](AI_PROVIDERS.md).
+By default, Compose starts only MailPilot and connects to an AI endpoint configured in `.env` (or the host's Ollama at `http://host.docker.internal:11434`). It does not start an Ollama container, download a model, or require a cloud API key. You can instead opt in to the bundled Ollama service with the `bundled-ai` profile. Any OpenAI-compatible, Anthropic, Gemini, or Azure endpoint can also be configured using `AI_PROVIDER`, `AI_BASE_URL`, `AI_API_KEY`, and `AI_MODEL`. See [`AI_PROVIDERS.md`](AI_PROVIDERS.md).
 
 ## Port confirmation
 
-Your `docker ps` output shows host ports `5173`, `8000`, `8002`, `8001`, `8080`, `5432`, and `5434` occupied. Compose publishes the dashboard only at **127.0.0.1:8501**, which is not in that list. Ollama listens on **11434 inside the Compose network only** and has no host port mapping. This also avoids conflict with a native Windows Ollama installation that may use port 11434, and keeps its API off your LAN.
+Your `docker ps` output shows host ports `5173`, `8000`, `8002`, `8001`, `8080`, `5432`, and `5434` occupied. Compose publishes the dashboard only at **127.0.0.1:8501**, which is not in that list. The optional bundled Ollama listens on **11434 inside the Compose network only** and has no host port mapping. The default setup uses a host or remote AI endpoint without binding another host port.
 
 If something later occupies 8501, edit the host side of `127.0.0.1:8501:8501`, e.g. `127.0.0.1:8502:8501`, and browse to that host port.
 
@@ -17,17 +17,68 @@ Run in PowerShell from the project directory (the folder containing `docker-comp
 ```powershell
 # Docker Desktop must be running.
 New-Item -ItemType Directory -Force .\secrets | Out-Null
-
 docker compose up -d --build
-
-# First time only: fetch Qwen3 1.7B into the persistent Ollama volume.
-docker compose exec ollama ollama pull qwen3:1.7b
-
 docker compose ps
 docker compose logs -f mailpilot
 ```
 
-Open **http://127.0.0.1:8501**. The first model download may take several minutes. Until it finishes, the dashboard may report Ollama/model unavailable; refresh after the pull completes. Docker Desktop's CPU/memory allocation must be sufficient for Ollama and the 1.7B model.
+Open **http://127.0.0.1:8501**. MailPilot does not automatically download or
+start an AI model. Choose one of the following options in `.env` before
+starting or restarting the `mailpilot` service:
+
+### A. Connect to Ollama already running on this PC (no Docker model download)
+
+```dotenv
+AI_PROVIDER=ollama
+AI_BASE_URL=http://host.docker.internal:11434
+AI_MODEL=qwen3:0.6b
+AI_API_KEY=
+```
+
+Then run `docker compose up -d --build mailpilot`. If `.env` contains
+`http://localhost:11434` or `http://127.0.0.1:11434`, MailPilot automatically
+maps it to `host.docker.internal` inside Docker. The model must already be
+installed in the host Ollama service. On Windows, check that Ollama is running;
+if the host service only listens on loopback and Docker cannot reach it, set
+`OLLAMA_HOST=0.0.0.0:11434`, restart Ollama, and restrict access with Windows
+Firewall. A `0.0.0.0` bind may expose the API to other devices on your network.
+
+### B. Use the optional Ollama service inside Docker
+
+Set the Compose service URL in `.env` and explicitly enable its profile:
+
+```dotenv
+AI_PROVIDER=ollama
+AI_BASE_URL=http://ollama:11434
+AI_MODEL=qwen3:0.6b
+```
+
+```powershell
+docker compose --profile bundled-ai up -d --build
+docker compose --profile bundled-ai exec ollama ollama pull qwen3:0.6b
+```
+
+This one-time `ollama pull` downloads the model into the persistent
+`mailpilot-ollama-models` volume. It is never run automatically. The Ollama API
+is private to the Compose network, with no host port published.
+
+### C. Connect to a model URL that uses an API key
+
+For OpenAI-compatible APIs, set `AI_PROVIDER=openai_compatible`,
+`AI_BASE_URL`, `AI_API_KEY`, and `AI_MODEL` in `.env`. For example, a local
+LM Studio endpoint reachable from Docker might be:
+
+```dotenv
+AI_PROVIDER=openai_compatible
+AI_BASE_URL=http://host.docker.internal:1234/v1
+AI_API_KEY=
+AI_MODEL=your-loaded-model-name
+```
+
+For hosted endpoints, use the provider's URL and API key. See
+[`AI_PROVIDERS.md`](AI_PROVIDERS.md) for supported protocols and provider
+examples. Restart MailPilot after changing `.env` with `docker compose up -d
+--build mailpilot`.
 
 ## Connect Gmail (Docker manual OAuth)
 
@@ -59,12 +110,14 @@ docker compose start               # start again
 docker compose down                # remove containers/network, preserve named volumes
 ```
 
-**Do not run `docker compose down -v`** unless you intentionally want to permanently delete MailPilot's local database, credentials fallback files, and Ollama model download. The Ollama API is internal to Compose; only the browser dashboard is published, on host loopback.
+**Do not run `docker compose down -v`** unless you intentionally want to permanently delete MailPilot's local database, credential fallback files, and (if enabled) the bundled Ollama model volume. The optional Ollama API is internal to Compose; only the browser dashboard is published, on host loopback.
 
 ## Troubleshooting
 
 - `bind: address already in use` on 8501: change the host port as described above.
-- `Ollama unavailable`: run `docker compose ps` and `docker compose logs ollama`; wait for model pull to finish.
+- `Ollama unavailable` with a host endpoint: confirm Ollama is running on the host, that `AI_BASE_URL` resolves to `host.docker.internal:11434`, and that the host firewall/listener permits Docker access. `localhost` inside Docker refers to MailPilot's container; MailPilot remaps it for AI URLs, but explicit `host.docker.internal` is clearer.
+- `Ollama unavailable` with the bundled service: confirm `.env` has `AI_BASE_URL=http://ollama:11434`, start with `docker compose --profile bundled-ai up -d`, and inspect `docker compose logs ollama`.
+- Model missing: pull it on the same server selected by `AI_BASE_URL` (`ollama pull <model>` on the host, or `docker compose --profile bundled-ai exec ollama ollama pull <model>` for bundled Ollama).
 - OAuth client missing: verify the exact path `secrets\google_oauth_client.json`, then restart `mailpilot`.
 - Docker OAuth redirects to a browser error page: expected for the manual Desktop flow; paste the full localhost redirect URL.
 - Storage: `docker compose down` preserves named volumes. Docker Desktop volume management is used for backup/restore; removing the volumes loses local state.

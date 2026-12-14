@@ -16,6 +16,7 @@ from config.settings import (
     AI_API_VERSION,
     AI_EXTRA_HEADERS,
     AI_ORG_ID,
+    AI_PROVIDER,
 )
 from mailpilot.core.exceptions import AIConnectionError, AIModelNotFoundError, AIResponseError
 
@@ -43,6 +44,7 @@ class OpenAICompatibleProvider(AIProvider):
     def __init__(self, api_style: str = "", api_version: str = "", org_id: str = "",
                  extra_headers: str = "", **kwargs: Any) -> None:
         super().__init__(**kwargs)
+        self.name = AI_PROVIDER if AI_PROVIDER in {"openai", "openai_compatible", "azure"} else "openai"
         self.api_style = (api_style or AI_API_STYLE or "openai").lower()
         self.api_version = api_version or AI_API_VERSION
         self.org_id = org_id or AI_ORG_ID

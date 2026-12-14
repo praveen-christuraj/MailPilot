@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from urllib.parse import urlsplit, urlunsplit
 
 import yaml
 from dotenv import load_dotenv
@@ -62,6 +63,49 @@ _FLOAT_KEYS = {"ai.temperature", "triage.confidence_threshold"}
 _BOOL_KEYS = {"ai.json_mode"}
 
 
+_LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+
+def _running_in_container() -> bool:
+    """Detect Docker without importing any application-specific modules."""
+    return (
+        os.getenv("MAILPILOT_IN_DOCKER", "").strip().lower() in {"1", "true", "yes"}
+        or Path("/.dockerenv").exists()
+    )
+
+
+def resolve_ai_base_url(base_url: str, *, in_docker: bool | None = None) -> str:
+    """Make host-loopback AI URLs reachable from a Dockerized MailPilot.
+
+    Inside a container, ``localhost`` and ``127.0.0.1`` identify MailPilot's
+    container, not the user's PC. Map those addresses to Docker's host gateway
+    alias. Explicit Compose service names (for example ``ollama``) and remote
+    endpoints are left unchanged. Native installs retain their configured URL.
+    """
+    value = (base_url or "").strip()
+    if not value:
+        return value
+    if in_docker is None:
+        in_docker = _running_in_container()
+    if not in_docker:
+        return value
+
+    try:
+        parsed = urlsplit(value)
+        hostname = (parsed.hostname or "").lower()
+        port = parsed.port
+    except ValueError:
+        return value
+    if parsed.scheme.lower() not in {"http", "https"} or hostname not in _LOOPBACK_HOSTS:
+        return value
+
+    # Preserve user-info and any explicit port/path/query (the API key should
+    # normally be supplied via AI_API_KEY, not embedded in the URL).
+    user_info = f"{parsed.netloc.rsplit('@', 1)[0]}@" if "@" in parsed.netloc else ""
+    netloc = f"{user_info}host.docker.internal{f':{port}' if port is not None else ''}"
+    return urlunsplit((parsed.scheme, netloc, parsed.path, parsed.query, parsed.fragment))
+
+
 def _coerce(key_path: str, value: str):
     if key_path in _INT_KEYS:
         try:
@@ -98,9 +142,9 @@ def get(key_path: str, default=None):
 AI_PROVIDER = (get("ai.provider", "ollama") or "ollama").strip().lower()
 
 # Backwards compatibility with the original Ollama-only configuration.
-_OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "")
-_OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "")
-_OLLAMA_TIMEOUT = os.getenv("OLLAMA_TIMEOUT_SECONDS", "")
+_OLLAMA_BASE_URL = os.getenv("OLLAMA_BASE_URL", "") if AI_PROVIDER == "ollama" else ""
+_OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "") if AI_PROVIDER == "ollama" else ""
+_OLLAMA_TIMEOUT = os.getenv("OLLAMA_TIMEOUT_SECONDS", "") if AI_PROVIDER == "ollama" else ""
 
 _PROVIDER_DEFAULTS = {
     "ollama": {"base_url": "http://127.0.0.1:11434", "model": "qwen3:1.7b"},
@@ -128,7 +172,9 @@ def _to_float(value, default: float) -> float:
         return default
 
 
-AI_BASE_URL = (get("ai.base_url", "") or _OLLAMA_BASE_URL or _DEFAULTS_FOR_PROVIDER["base_url"]).strip()
+AI_BASE_URL = resolve_ai_base_url(
+    (get("ai.base_url", "") or _OLLAMA_BASE_URL or _DEFAULTS_FOR_PROVIDER["base_url"]).strip()
+)
 AI_MODEL = (get("ai.model", "") or _OLLAMA_MODEL or _DEFAULTS_FOR_PROVIDER["model"]).strip()
 AI_TIMEOUT = _to_int(get("ai.timeout_seconds", 0) or _OLLAMA_TIMEOUT or 300, 300)
 AI_TEMPERATURE = _to_float(get("ai.temperature", 0.1), 0.1)

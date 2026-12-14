@@ -9,8 +9,9 @@ from __future__ import annotations
 import logging
 import time
 from typing import Any
+from urllib.parse import urlsplit
 
-from config.settings import AI_MODEL, AI_PROVIDER, provider_summary
+from config.settings import AI_BASE_URL, AI_MODEL, AI_PROVIDER, provider_summary
 from mailpilot.core.exceptions import (
     AIConnectionError,
     AIOutputValidationError,
@@ -116,6 +117,20 @@ def test_connection() -> dict[str, Any]:
             "usage": {},
             "error": str(exc),
         }
+
+
+def ollama_install_command() -> str:
+    """Return the pull command for the configured Ollama server, when applicable."""
+    if AI_PROVIDER != "ollama" or not AI_MODEL:
+        return ""
+    try:
+        from mailpilot.gmail.auth import is_docker
+
+        if is_docker() and urlsplit(AI_BASE_URL).hostname == "ollama":
+            return f"docker compose --profile bundled-ai exec ollama ollama pull {AI_MODEL}"
+    except Exception:  # noqa: BLE001 - this helper is only for setup guidance
+        pass
+    return f"ollama pull {AI_MODEL}"
 
 
 def ensure_model_installed() -> None:

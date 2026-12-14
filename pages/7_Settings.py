@@ -1,9 +1,12 @@
 """Preferences, service health, safety gates, and account-scoped local data controls."""
+from urllib.parse import urlsplit
+
 import streamlit as st
 
 from config.settings import ACTIONS_ENABLED, GMAIL_SCOPE_PHASE, MAX_ACTIONS_PER_DAY, provider_summary
-from mailpilot.ai.llm import health_check, test_connection
+from mailpilot.ai.llm import health_check, ollama_install_command, test_connection
 from mailpilot.core.config_loader import get_setting, set_setting
+from mailpilot.gmail.auth import is_docker
 from mailpilot.core.paths import data_dir, db_path
 from mailpilot.storage.database import get_connection
 from mailpilot.storage.repositories import LocalDraftRepository, MessageRepository
@@ -42,9 +45,22 @@ if not model_status["available"]:
         "Check AI_PROVIDER, AI_BASE_URL, AI_API_KEY, and AI_MODEL in your .env file.",
         "warm",
     )
+    try:
+        base_host = urlsplit(provider["base_url"]).hostname
+    except ValueError:
+        base_host = ""
+    if is_docker() and base_host == "host.docker.internal":
+        st.caption(
+            "MailPilot is using the host-machine route from Docker. Confirm the AI service is running "
+            "and accepts connections from Docker. If host Ollama is bound only to loopback, configure "
+            "a reachable bind address and restrict access with your firewall."
+        )
 elif not model_status["model_installed"]:
     if provider["provider"] == "ollama":
-        callout(f"Install the configured model once with: `ollama pull {provider['model']}`.", "warm")
+        callout(
+            f"The model is not installed on the configured Ollama server. Run: `{ollama_install_command()}`.",
+            "warm",
+        )
     else:
         callout(
             f"Model `{provider['model']}` was not found at the configured endpoint. "
@@ -61,8 +77,9 @@ st.markdown(
     f"**Timeout:** {provider['timeout_seconds']}s  ·  **JSON mode:** {'on' if provider['json_mode'] else 'off'}"
 )
 st.caption(
-    "Configured in .env. Supported providers: ollama, openai, openai_compatible, anthropic, gemini, azure. "
-    "See docs/AI_PROVIDERS.md for endpoint examples. The API key is never displayed in full or written to logs."
+    "Configured in .env. Use AI_BASE_URL to choose the model server: host Ollama, the optional Docker Ollama service, "
+    "or any supported API endpoint. Docker runs can connect to host Ollama with host.docker.internal; "
+    "the bundled model service is opt-in. See docs/AI_PROVIDERS.md for examples. API keys are masked and never logged."
 )
 test_col = st.columns([1, 2.2])[0]
 if test_col.button("Test AI connection", use_container_width=True):

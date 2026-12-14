@@ -9,7 +9,7 @@
 5. **Idempotency** — Repeated execution of a succeeded action is blocked.
 6. **Account isolation** — Every DB query and Gmail service is scoped to one `account_id`. Approvals for Account A cannot authorise Account B.
 7. **Untrusted email content** — Bodies are delimited in prompts; model instructions inside emails are ignored. Model has no Gmail tools.
-8. **Provider-agnostic AI, explicit consent for cloud** — The default `ollama` provider is validated to localhost. Cloud providers (OpenAI, Anthropic, Gemini, Azure, OpenAI-compatible) are used only when configured in `.env`; the user is told that email text is sent to that provider. API keys are masked in the UI and never written to logs.
+8. **Provider-agnostic AI, explicit consent for remote services** — Ollama is restricted to the configured local/Compose endpoints, with `host.docker.internal` allowed for Docker-to-host connections. Other hosted or self-hosted URLs are used only when explicitly configured through a supported provider in `.env`; the user is told that email text is sent to that endpoint. API keys are masked in the UI and never written to logs.
 9. **Localhost only** — Dashboard binds `127.0.0.1` (start scripts enforce this). No telemetry.
 10. **Secrets outside repo** — OAuth client + refresh tokens live in `%LOCALAPPDATA%\MailPilotLocal\secrets\` / Windows Credential Manager. AI API keys live in the git-ignored `.env`. Never in SQLite, logs, or Git history.
 
