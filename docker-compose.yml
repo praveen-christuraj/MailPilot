@@ -1,0 +1,47 @@
+# MailPilot Local — Docker Compose for Windows Docker Desktop.
+# Your docker ps shows these HOST ports are occupied: 5173, 8000, 8002, 8001, 8080, 5432, 5434.
+# MailPilot publishes only 127.0.0.1:8501 (dashboard). Ollama listens on 11434 INSIDE the
+# private Compose network only; it has no host port mapping, avoiding conflicts with native Ollama.
+services:
+  mailpilot:
+    build: .
+    image: mailpilot-local:latest
+    container_name: mailpilot-local
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8501:8501"
+    environment:
+      MAILPILOT_IN_DOCKER: "1"
+      MAILPILOT_DATA_DIR: "/data"
+      MAILPILOT_OAUTH_CLIENT_PATH: "/run/secrets/google_oauth_client.json"
+      OLLAMA_BASE_URL: "http://ollama:11434"
+      OLLAMA_MODEL: "qwen3:1.7b"
+      GMAIL_SCOPE_PHASE: "readonly"
+    volumes:
+      - mailpilot-data:/data
+      # OAuth desktop-client config only; read-only. Refresh-token fallback files
+      # are stored separately in the writable /data/secrets directory on the named volume.
+      - ./secrets:/run/secrets:ro
+    depends_on:
+      - ollama
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:8501/_stcore/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: mailpilot-ollama
+    restart: unless-stopped
+    # Deliberately no `ports:` mapping. The app reaches Ollama at http://ollama:11434
+    # over Compose networking; port 11434 is not exposed on the Windows host.
+    volumes:
+      - ollama-models:/root/.ollama
+
+volumes:
+  mailpilot-data:
+    name: mailpilot-data
+  ollama-models:
+    name: mailpilot-ollama-models
