@@ -1,7 +1,7 @@
 """In-app setup manual with readiness checks, install variants, and illustrated workflow examples."""
 import streamlit as st
 
-from mailpilot.ai.llm import current_model_name, health_check, provider_label
+from mailpilot.ai.llm import current_model_name, health_check, ollama_install_command, provider_label
 from mailpilot.core.account_manager import AccountManager
 from mailpilot.core.paths import oauth_client_path
 from mailpilot.gmail.auth import is_docker
@@ -51,32 +51,38 @@ with st.expander("1 · Install and start MailPilot", expanded=not connected_coun
     st.markdown("### Choose the way you run it")
     install_mode = st.radio(
         "How do you want to run MailPilot?",
-        ["Native Windows", "Docker Compose", "Cloud AI API"],
+        ["Native Windows", "Docker Compose", "AI API / custom URL"],
         index=1 if is_docker() else 0,
         horizontal=True,
         label_visibility="collapsed",
     )
     if install_mode == "Native Windows":
-        st.markdown("**You need:** Windows, Python 3.11 x64, and a local Ollama model (or a cloud API key in .env).")
-        st.code("ollama pull qwen3:1.7b\n.\\Start-MailPilot.ps1", language="powershell")
-        st.caption("The start script creates a local virtual environment and opens MailPilot at http://127.0.0.1:8501. You can also double-click Start-MailPilot.bat.")
-    elif install_mode == "Cloud AI API":
+        st.markdown("**You need:** Windows and Python 3.11 x64. Use a native Ollama server or configure any compatible API in `.env`.")
+        st.code("ollama pull qwen3:0.6b\n.\\Start-MailPilot.ps1", language="powershell")
+        st.caption("The start script creates a local virtual environment and opens MailPilot at http://127.0.0.1:8501. You can also double-click Start-MailPilot.bat. The model pull is optional if your selected provider is already ready.")
+    elif install_mode == "AI API / custom URL":
         st.markdown(
-            "**You need:** an API key for any compatible model provider. Copy `.env.example` to `.env`, then set:\n\n"
-            "```\nAI_PROVIDER=openai\nAI_BASE_URL=https://api.openai.com/v1\nAI_API_KEY=sk-...\nAI_MODEL=gpt-4o-mini\n```\n\n"
-            "The same fields work for DeepSeek, Groq, Mistral, Together, OpenRouter, LM Studio, vLLM, Anthropic, Gemini, and Azure. "
-            "See docs/AI_PROVIDERS.md for a full table of endpoints."
+            "**You need:** a model endpoint and (if required) its API key. Copy `.env.example` to `.env`, then set:\n\n"
+            "```\nAI_PROVIDER=openai_compatible\nAI_BASE_URL=https://api.example.com/v1\nAI_API_KEY=your-key\nAI_MODEL=your-model-id\n```\n\n"
+            "This works for OpenAI-compatible hosted or local servers. Anthropic, Gemini, and Azure have dedicated provider settings. "
+            "See docs/AI_PROVIDERS.md for endpoint examples."
         )
-        st.caption("If you choose a cloud provider, the email text you ask about is sent to that provider. Use Ollama for fully on-device inference.")
+        st.caption("When you use a hosted provider, the email text you ask about is sent to that provider. A local Ollama or local compatible server keeps inference on your device.")
     else:
-        st.markdown("**You need:** Docker Desktop installed and running. From the project folder, run:")
-        st.code("New-Item -ItemType Directory -Force .\\secrets | Out-Null\ndocker compose up -d --build\ndocker compose exec ollama ollama pull qwen3:1.7b", language="powershell")
-        st.caption("Open http://127.0.0.1:8501. Only the dashboard is published to your local computer; Ollama remains inside the private Compose network.")
+        st.markdown("**You need:** Docker Desktop installed and running. Choose the model source in `.env`:")
+        st.markdown("**Use Ollama already running on this PC (no Docker model download):**")
+        st.code("AI_PROVIDER=ollama\nAI_BASE_URL=http://host.docker.internal:11434\nAI_MODEL=qwen3:0.6b\nAI_API_KEY=", language="bash")
+        st.code("New-Item -ItemType Directory -Force .\\secrets | Out-Null\ndocker compose up -d --build", language="powershell")
+        st.markdown("**Or opt into Ollama inside Docker:** set `AI_BASE_URL=http://ollama:11434`, then run:")
+        st.code("docker compose --profile bundled-ai up -d --build\ndocker compose --profile bundled-ai exec ollama ollama pull qwen3:0.6b", language="powershell")
+        st.caption("Open http://127.0.0.1:8501. Only the dashboard is published. The bundled Ollama profile is opt-in and never downloads a model automatically.")
     if not health["available"]:
         callout("The AI provider is not responding yet. Check AI_PROVIDER / AI_BASE_URL / AI_API_KEY / AI_MODEL in .env, then refresh. Gmail browsing still works without AI.", "warm")
+        if is_docker():
+            st.caption("Inside Docker, localhost refers to the MailPilot container. Host services are reached through host.docker.internal; confirm the model server is running and reachable from Docker.")
     elif not health["model_installed"]:
         if health.get("provider") == "ollama":
-            callout(f"Ollama is running, but `{current_model_name()}` is missing. Run `ollama pull {current_model_name()}` once.", "warm")
+            callout(f"Ollama is reachable, but the model is missing. Run `{ollama_install_command()}` on the configured Ollama server.", "warm")
         else:
             callout(f"Model `{current_model_name()}` was not found at the configured endpoint. Verify AI_MODEL and API-key access.", "warm")
     else:
@@ -168,7 +174,7 @@ with st.expander("Safety, scheduling, and troubleshooting"):
         "- Original message bodies are not persisted; locally saved reply drafts are kept in the local MailPilot database.\n\n"
         "**If something is not ready**\n"
         "- AI provider unreachable: check AI_PROVIDER / AI_BASE_URL / AI_API_KEY / AI_MODEL in .env, then refresh.\n"
-        "- Model missing: for Ollama run `ollama pull " + current_model_name() + "`; for cloud providers verify AI_MODEL.\n"
+        "- Model missing: for Ollama run `" + ollama_install_command() + "` on the configured server; for API providers verify AI_MODEL.\n"
         "- Gmail sign-in fails: verify the OAuth Desktop JSON path, Gmail API enablement, consent-screen test-user list, and the mode-specific redirect instructions in the OAuth guide."
     )
     st.page_link("pages/7_Settings.py", label="Open Settings", icon="⚙️")

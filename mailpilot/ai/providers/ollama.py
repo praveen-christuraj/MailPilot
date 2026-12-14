@@ -23,7 +23,7 @@ def _assert_localhost(url: str) -> None:
     if host not in ALLOWED_HOSTS:
         raise ValueError(
             f"Ollama URL must be local only (got host '{host}'). "
-            "For cloud models set AI_PROVIDER to openai/anthropic/gemini."
+            "For other model URLs use AI_PROVIDER=openai_compatible or the provider-specific API adapter."
         )
 
 

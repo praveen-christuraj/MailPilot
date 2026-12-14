@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import streamlit as st
 
-from mailpilot.ai.llm import health_check, provider_label
+from mailpilot.ai.llm import health_check, ollama_install_command, provider_label
 from mailpilot.core.account_manager import AccountManager
 from mailpilot.core.config_loader import setup_logging
 from mailpilot.storage.database import init_db
@@ -62,7 +62,7 @@ def _render_home() -> None:
         st.markdown('<div class="mp-section-copy">You can explore the dashboard before connecting an account. MailPilot will not change Gmail while you set it up.</div>', unsafe_allow_html=True)
         step_cols = st.columns(3, gap="medium")
         step_items = [
-            ("01", "Prepare your AI provider", "Run MailPilot with a local Ollama model or a cloud model configured in .env."),
+            ("01", "Prepare your AI provider", "Use host Ollama, optional Docker Ollama, or any compatible model endpoint configured in .env."),
             ("02", "Connect a Gmail account", "Add Google's Desktop OAuth client and approve the account in Accounts."),
             ("03", "Fetch and review", "Choose a bounded inbox sync, then open messages and review AI suggestions."),
         ]
@@ -120,7 +120,7 @@ def _render_home() -> None:
                 st.caption("Configure AI_PROVIDER / AI_BASE_URL / AI_API_KEY / AI_MODEL in .env to enable summaries, classification, and reply suggestions. Browsing synced mail still works.")
             elif not health["model_installed"]:
                 if health.get("provider") == "ollama":
-                    st.caption(f"Install the model once with: `ollama pull {escape(str(health.get('model')))}`")
+                    st.caption(f"Install the model on the configured Ollama server with: `{escape(ollama_install_command())}`")
                 else:
                     st.caption(f"Model '{escape(str(health.get('model')))}' was not found at the configured endpoint. Check AI_MODEL and AI_BASE_URL.")
 
@@ -143,7 +143,7 @@ def _render_home() -> None:
     st.write("")
     feature_cols = st.columns(3, gap="medium")
     features = [
-        ("⌁", "Any AI provider", "Summaries, categories, and reply suggestions run through the model you configure in .env — local Ollama or any compatible cloud API."),
+        ("⌁", "Any AI provider", "Summaries, categories, and reply suggestions run through the model you configure in .env — local Ollama, an optional Docker service, or any compatible API."),
         ("✓", "Review before change", "Cleanup suggestions are per-message. Approval, dry-run, scope checks, and a write kill-switch protect Gmail."),
         ("✉", "Drafts stay yours", "MailPilot can prepare and save a local draft for you to edit. It never sends a reply automatically."),
     ]
