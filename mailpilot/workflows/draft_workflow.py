@@ -7,8 +7,22 @@ from mailpilot.gmail import label_service
 from config.settings import ACTIONS_ENABLED, GMAIL_SCOPE_PHASE
 
 def build_rfc822(to_addr: str, subject: str, body: str) -> str:
-    subj = subject if subject.lower().startswith("re:") else f"Re: {subject}"
-    return f"To: {to_addr}\r\nSubject: {subj}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{body}"
+    """Build a safe plain-text RFC822 draft without permitting header-line injection."""
+    from email.message import EmailMessage
+
+    recipient = (to_addr or "").strip()
+    if not recipient:
+        raise ValueError("A recipient is required to save a Gmail draft.")
+    if any(character in recipient or character in (subject or "") for character in ("\\r", "\\n")):
+        raise ValueError("Recipient and subject must not contain line breaks.")
+    subj = (subject or "").strip()
+    if not subj.lower().startswith("re:"):
+        subj = f"Re: {subj}" if subj else "Re:"
+    message = EmailMessage()
+    message["To"] = recipient
+    message["Subject"] = subj
+    message.set_content(body or "")
+    return message.as_string()
 
 def save_draft_with_approval(approval_id: int, to_addr: str, subject: str, body: str, dry_run: bool = True) -> dict:
     approval = ApprovalRepository().get(approval_id)
