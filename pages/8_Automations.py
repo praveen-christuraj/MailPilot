@@ -1,7 +1,8 @@
 """A transparent control center for manual and not-yet-enabled automation features."""
 import streamlit as st
 
-from config.settings import ACTIONS_ENABLED, GMAIL_SCOPE_PHASE, OLLAMA_MODEL
+from config.settings import ACTIONS_ENABLED, GMAIL_SCOPE_PHASE
+from mailpilot.ai.llm import provider_label
 from mailpilot.ui import callout, page_header, status_pill
 
 page_header(
@@ -30,7 +31,7 @@ items = [
     {
         "icon": "🧠",
         "title": "AI triage and summaries",
-        "status": f"Available · {OLLAMA_MODEL} locally",
+        "status": f"Available · {provider_label()}",
         "tone": "green",
         "body": "Run classification, summaries, and reply suggestions on demand. Results are recommendations; the model cannot take Gmail actions.",
         "page": "pages/3_Email_Review.py",

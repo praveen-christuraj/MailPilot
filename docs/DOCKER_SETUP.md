@@ -2,6 +2,8 @@
 
 MailPilot runs as two Compose services: the Streamlit dashboard (`mailpilot`) and local Ollama inference (`ollama`). SQLite and refresh-token fallback files persist in the `mailpilot-data` named volume; Ollama model files persist in `mailpilot-ollama-models`.
 
+The AI provider is configurable. Compose reads `.env` for `AI_PROVIDER`, `AI_BASE_URL`, `AI_MODEL`, `AI_API_KEY`, and `AI_TIMEOUT_SECONDS`, defaulting to the private Ollama service. To use a cloud model instead, set those values in `.env` before `docker compose up`; the `ollama` service can then be stopped to save resources. See [`AI_PROVIDERS.md`](AI_PROVIDERS.md).
+
 ## Port confirmation
 
 Your `docker ps` output shows host ports `5173`, `8000`, `8002`, `8001`, `8080`, `5432`, and `5434` occupied. Compose publishes the dashboard only at **127.0.0.1:8501**, which is not in that list. Ollama listens on **11434 inside the Compose network only** and has no host port mapping. This also avoids conflict with a native Windows Ollama installation that may use port 11434, and keeps its API off your LAN.

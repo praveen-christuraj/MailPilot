@@ -1,6 +1,6 @@
 """Summarisation (single + thread) + reply drafting (drafts are suggestions only — never auto-sent)."""
 from __future__ import annotations
-from mailpilot.ai.ollama_client import chat_json
+from mailpilot.ai.llm import chat_json
 from mailpilot.ai.prompts import SYSTEM_SUMMARIZE, SYSTEM_DRAFT, summarize_prompt, draft_prompt
 from mailpilot.ai.schemas import SummaryResult, DraftResult
 

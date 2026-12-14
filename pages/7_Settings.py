@@ -1,13 +1,13 @@
 """Preferences, service health, safety gates, and account-scoped local data controls."""
 import streamlit as st
 
-from config.settings import ACTIONS_ENABLED, BATCH_SIZE, GMAIL_SCOPE_PHASE, MAX_ACTIONS_PER_DAY, OLLAMA_BASE_URL, OLLAMA_MODEL
-from mailpilot.ai.ollama_client import health_check
+from config.settings import ACTIONS_ENABLED, GMAIL_SCOPE_PHASE, MAX_ACTIONS_PER_DAY, provider_summary
+from mailpilot.ai.llm import health_check, test_connection
 from mailpilot.core.config_loader import get_setting, set_setting
 from mailpilot.core.paths import data_dir, db_path
 from mailpilot.storage.database import get_connection
 from mailpilot.storage.repositories import LocalDraftRepository, MessageRepository
-from mailpilot.ui import callout, page_header, status_pill
+from mailpilot.ui import callout, escape, page_header, status_pill
 
 page_header(
     "PREFERENCES",
@@ -20,31 +20,62 @@ account_id = st.session_state.get("account_id")
 account_email = st.session_state.get("account_email", "")
 
 model_status = health_check()
+provider = provider_summary()
 health_cols = st.columns(3, gap="medium")
 with health_cols[0]:
     with st.container(border=True):
-        st.markdown(status_pill("Ollama online" if model_status["available"] else "Ollama offline", "green" if model_status["available"] else "amber"), unsafe_allow_html=True)
-        st.caption(OLLAMA_BASE_URL)
+        st.markdown(status_pill(f"{provider['provider']} reachable" if model_status["available"] else f"{provider['provider']} unreachable", "green" if model_status["available"] else "amber"), unsafe_allow_html=True)
+        st.caption(provider["base_url"] or "default endpoint")
 with health_cols[1]:
     installed = model_status["available"] and model_status["model_installed"]
     with st.container(border=True):
-        st.markdown(status_pill("Model ready" if installed else "Model missing", "green" if installed else "amber"), unsafe_allow_html=True)
-        st.caption(OLLAMA_MODEL)
+        st.markdown(status_pill("Model available" if installed else "Model unavailable", "green" if installed else "amber"), unsafe_allow_html=True)
+        st.caption(provider["model"] or "AI_MODEL not set")
 with health_cols[2]:
     with st.container(border=True):
         st.markdown(status_pill("Actions enabled" if ACTIONS_ENABLED else "Actions disabled", "amber" if ACTIONS_ENABLED else "green"), unsafe_allow_html=True)
         st.caption(f"Gmail scope: {GMAIL_SCOPE_PHASE}")
 
 if not model_status["available"]:
-    callout(f"Ollama is not reachable: {model_status['error']}. Start Ollama to use local summaries and draft suggestions.", "warm")
+    callout(
+        f"The AI provider is not reachable: {model_status['error']}. "
+        "Check AI_PROVIDER, AI_BASE_URL, AI_API_KEY, and AI_MODEL in your .env file.",
+        "warm",
+    )
 elif not model_status["model_installed"]:
-    callout(f"Install the configured model once with: `ollama pull {OLLAMA_MODEL}`.", "warm")
+    if provider["provider"] == "ollama":
+        callout(f"Install the configured model once with: `ollama pull {provider['model']}`.", "warm")
+    else:
+        callout(
+            f"Model `{provider['model']}` was not found at the configured endpoint. "
+            "Verify AI_MODEL and that the API key can access it.",
+            "warm",
+        )
 
 st.markdown('<div class="mp-divider"></div>', unsafe_allow_html=True)
-st.markdown('<div class="mp-section-title">Local AI and run limits</div>', unsafe_allow_html=True)
-st.markdown(f"**Ollama URL:** `{OLLAMA_BASE_URL}`  ·  **Model:** `{OLLAMA_MODEL}`  ·  **Triage batch size:** {BATCH_SIZE}  ·  **Concurrency:** 1")
+st.markdown('<div class="mp-section-title">AI provider and run limits</div>', unsafe_allow_html=True)
+st.markdown(
+    f"**Provider:** `{provider['provider']}`  ·  **Model:** `{provider['model'] or 'not set'}`  ·  "
+    f"**Base URL:** `{provider['base_url'] or 'provider default'}`  ·  **API key:** "
+    f"{escape(provider['api_key_masked']) if provider['api_key_configured'] else 'not configured'}  ·  "
+    f"**Timeout:** {provider['timeout_seconds']}s  ·  **JSON mode:** {'on' if provider['json_mode'] else 'off'}"
+)
+st.caption(
+    "Configured in .env. Supported providers: ollama, openai, openai_compatible, anthropic, gemini, azure. "
+    "See docs/AI_PROVIDERS.md for endpoint examples. The API key is never displayed in full or written to logs."
+)
+test_col = st.columns([1, 2.2])[0]
+if test_col.button("Test AI connection", use_container_width=True):
+    with st.spinner("Sending a tiny test completion…"):
+        probe = test_connection()
+    if probe["ok"]:
+        st.success(
+            f"Connected to {probe['provider']} · {probe['model']} in {probe['latency_ms']} ms."
+        )
+    else:
+        st.error(f"Connection failed: {probe['error']}")
 if model_status["models"]:
-    st.caption("Models reported by Ollama: " + ", ".join(model_status["models"]))
+    st.caption("Models reported by the endpoint: " + ", ".join(model_status["models"][:12]))
 
 st.markdown('<div class="mp-section-title">Gmail write safety</div>', unsafe_allow_html=True)
 if GMAIL_SCOPE_PHASE == "readonly" or not ACTIONS_ENABLED:

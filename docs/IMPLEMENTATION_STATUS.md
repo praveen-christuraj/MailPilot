@@ -2,11 +2,19 @@
 
 This is a status audit, not a claim that every feature is production-complete. The local-first Gmail foundation remains review-oriented, and Gmail write paths still need user-authorized acceptance testing.
 
+## Update — provider-agnostic AI + agent (current branch)
+
+- **Any model, cloud or local:** `mailpilot/ai/providers/` implements Ollama (native API), OpenAI-compatible chat completions (OpenAI, DeepSeek, Groq, Mistral, Together, OpenRouter, LM Studio, vLLM, Ollama `/v1`), Anthropic Messages, Gemini generateContent, and Azure OpenAI. `mailpilot/ai/llm.py` is the single facade used everywhere.
+- **Configuration:** `AI_PROVIDER`, `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`, `AI_TIMEOUT_SECONDS`, `AI_TEMPERATURE`, `AI_MAX_TOKENS`, `AI_JSON_MODE`, `AI_API_STYLE`, `AI_API_VERSION`, `AI_ORG_ID`, `AI_EXTRA_HEADERS`. Legacy Ollama variables still work.
+- **Agent assistant:** `mailpilot/agent/` interprets plain-language requests into a validated, ordered capability plan, runs deterministic read-only capabilities, and asks the model to explain the results. An offline keyword router and a deterministic interpreter keep it working when the model is unavailable.
+- **UI:** new **Ask MailPilot** page; Settings shows provider status and a **Test AI connection** button; Home/Review/Automations/Getting started are provider-neutral.
+- **Fixes:** batch-triage progress callback bug, missing retry import in label writes, and model-name provenance in analysis records.
+
 ## Delivered
 
 - **Foundation:** modular Streamlit/Python service layout; settings; local SQLite; Windows start/stop scripts; runtime data outside the source tree; Docker image and Compose stack.
 - **Gmail foundation:** separate per-account credentials; OAuth Desktop flow; profile identity verification; label listing; bounded metadata sync; Gmail history cursor with bounded-rescan fallback; account-scoped repositories; OAuth starts in `readonly` scope.
-- **Local AI:** Ollama client restricted to local/Docker hosts; Qwen3 1.7B default; no hosted-AI fallback; structured classification and summaries; low-confidence/error fallbacks; manual bounded triage; thread summaries; generated reply suggestions.
+- **AI:** provider-agnostic model layer (Ollama by default; cloud providers opt-in); structured classification and summaries; low-confidence/error fallbacks; manual bounded triage; thread summaries; generated reply suggestions; request-interpreting assistant.
 - **UI/UX:** custom MailPilot application/tab icon; grouped navigation; account picker in the sidebar; polished, responsive light theme with liquid-glass treatment reserved for controls; two-pane Gmail-style inbox; quick links into review, cleanup, drafts, and setup.
 - **In-app manual:** readiness checks and illustrated setup flow for native/Docker startup, OAuth client placement, account connection, first inbox sync, safe review, and troubleshooting.
 - **Drafts:** account-scoped local reply drafts can be saved, edited, and removed. Saving a copy to Gmail Drafts is available only with explicit review, `compose` scope, approval, and the global actions switch; MailPilot does not send it.
@@ -30,4 +38,5 @@ This is a status audit, not a claim that every feature is production-complete. T
 
 - Python syntax checks plus local Streamlit page-render smoke checks (including seeded, synthetic account data).
 - Per user instruction, no pytest suite or GitHub checks were run. No real Gmail account or write action was exercised.
+- AI provider calls were not exercised against a live model in the coding sandbox; validate `AI_PROVIDER`/`AI_BASE_URL`/`AI_API_KEY`/`AI_MODEL` with **Settings → Test AI connection**.
 - Docker engine/Compose are unavailable in the coding sandbox; validate the setup commands on the user's machine before enabling any write scope.

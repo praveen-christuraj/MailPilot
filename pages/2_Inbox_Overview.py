@@ -8,6 +8,7 @@ import streamlit as st
 
 from config.settings import GMAIL_SCOPE_PHASE, SYNC_MAX
 from mailpilot.ai.classifier import classify_email
+from mailpilot.ai.llm import current_model_name
 from mailpilot.ai.summarizer import summarize_email
 from mailpilot.gmail.message_service import get_full_text
 from mailpilot.reporting.reports import record_run
@@ -210,14 +211,14 @@ with reader_col:
             if action_cols[0].button("Summarise", key=f"summary_{message_id}", use_container_width=True):
                 try:
                     result = summarize_email(selected.get("subject") or "", body)
-                    analysis_repo.save_summary(account_id, message_id, result.summary, "local")
+                    analysis_repo.save_summary(account_id, message_id, result.summary, current_model_name())
                     st.session_state[f"summary_result_{account_id}_{message_id}"] = result.summary
                 except Exception as exc:
                     st.error(f"Summary failed: {exc}")
             if action_cols[1].button("Classify", key=f"classify_{message_id}", use_container_width=True):
                 try:
                     result = classify_email(selected.get("subject") or "", selected.get("sender") or "", body)
-                    analysis_repo.save(account_id, message_id, result.category, result.priority, None, result.requires_reply, result.confidence, "local")
+                    analysis_repo.save(account_id, message_id, result.category, result.priority, None, result.requires_reply, result.confidence, current_model_name())
                     st.session_state[f"classify_result_{account_id}_{message_id}"] = {
                         "category": result.category, "priority": result.priority, "requires_reply": result.requires_reply,
                     }

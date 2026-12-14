@@ -1,7 +1,7 @@
 """Email classifier — validates output, applies confidence threshold, safe fallback."""
 from __future__ import annotations
 import logging
-from mailpilot.ai.ollama_client import chat_json
+from mailpilot.ai.llm import chat_json
 from mailpilot.ai.prompts import SYSTEM_CLASSIFY, classify_prompt
 from mailpilot.ai.schemas import ClassificationResult
 from config.settings import CONFIDENCE_THRESHOLD

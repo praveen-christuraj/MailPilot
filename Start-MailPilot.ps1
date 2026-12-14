@@ -7,7 +7,12 @@ if (-not (Test-Path ".venv\Scripts\python.exe")) {
   python -m venv .venv
   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 }
-Write-Host "[MailPilot] Checking Ollama..."
-try { Invoke-RestMethod -Uri "http://127.0.0.1:11434/api/tags" -TimeoutSec 5 | Out-Null; Write-Host "[MailPilot] Ollama running." } catch { Write-Host "[MailPilot] WARNING: Ollama not reachable. Run: ollama pull qwen3:1.7b" }
+$provider = if ($env:AI_PROVIDER) { $env:AI_PROVIDER } else { "ollama" }
+if ($provider -eq "ollama") {
+  Write-Host "[MailPilot] Checking local Ollama..."
+  try { Invoke-RestMethod -Uri "http://127.0.0.1:11434/api/tags" -TimeoutSec 5 | Out-Null; Write-Host "[MailPilot] Ollama running." } catch { Write-Host "[MailPilot] WARNING: Ollama not reachable. Run: ollama pull qwen3:1.7b" }
+} else {
+  Write-Host "[MailPilot] AI provider: $provider (configured in .env). Skipping local Ollama check."
+}
 Write-Host "[MailPilot] Starting on http://127.0.0.1:8501 (local only)..."
 .\.venv\Scripts\python.exe -m streamlit run app.py --server.address 127.0.0.1 --server.port 8501 --server.headless true

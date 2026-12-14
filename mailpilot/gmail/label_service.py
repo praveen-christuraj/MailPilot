@@ -1,7 +1,7 @@
 """Write operations (Phase 4). Every method requires a valid approval + kill-switch check at workflow layer.
 This module never decides approval — it only executes what the approval workflow authorised."""
 from __future__ import annotations
-from mailpilot.gmail.client import build_gmail_service
+from mailpilot.gmail.client import build_gmail_service, execute_with_retry
 
 def trash_message(account_id: str, message_id: str) -> dict:
     svc = build_gmail_service(account_id)

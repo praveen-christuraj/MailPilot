@@ -9,15 +9,16 @@
 5. **Idempotency** — Repeated execution of a succeeded action is blocked.
 6. **Account isolation** — Every DB query and Gmail service is scoped to one `account_id`. Approvals for Account A cannot authorise Account B.
 7. **Untrusted email content** — Bodies are delimited in prompts; model instructions inside emails are ignored. Model has no Gmail tools.
-8. **Local AI only** — Ollama URL is validated to localhost. No OpenAI/Anthropic/Gemini calls, no cloud fallback.
+8. **Provider-agnostic AI, explicit consent for cloud** — The default `ollama` provider is validated to localhost. Cloud providers (OpenAI, Anthropic, Gemini, Azure, OpenAI-compatible) are used only when configured in `.env`; the user is told that email text is sent to that provider. API keys are masked in the UI and never written to logs.
 9. **Localhost only** — Dashboard binds `127.0.0.1` (start scripts enforce this). No telemetry.
-10. **Secrets outside repo** — OAuth client + refresh tokens live in `%LOCALAPPDATA%\MailPilotLocal\secrets\` / Windows Credential Manager. Never in SQLite, `.env`, or logs.
+10. **Secrets outside repo** — OAuth client + refresh tokens live in `%LOCALAPPDATA%\MailPilotLocal\secrets\` / Windows Credential Manager. AI API keys live in the git-ignored `.env`. Never in SQLite, logs, or Git history.
 
 ## Data handling
 
 - Original Gmail message bodies are fetched on demand and stay in session memory; metadata and analysis are cached. Reply drafts are stored on-device only when the user chooses Save locally and can be deleted from Drafts. Attachments are never auto-downloaded.
 - Sizes shown are Gmail `sizeEstimate` sums — **estimates only**. Trash does not immediately free quota; empty Trash manually in Gmail to permanently remove.
-- Logs record event/account/message-ID/status only — never bodies, tokens, or attachment contents.
+- Logs record event/account/message-ID/status only — never bodies, tokens, attachment contents, or AI API keys.
+- Model prompts treat email content as untrusted data; the model never receives Gmail credentials, OAuth tokens, or write tools.
 
 ## Before committing
 

@@ -13,8 +13,13 @@ if not exist ".venv\Scripts\python.exe" (
   .venv\Scripts\python.exe -m pip install -r requirements.txt
 )
 
-echo [MailPilot] Checking Ollama on localhost...
-curl -s http://127.0.0.1:11434/api/tags >nul 2>nul && echo [MailPilot] Ollama is running. || echo [MailPilot] WARNING: Ollama not reachable. Start Ollama, then run: ollama pull qwen3:1.7b
+if "%AI_PROVIDER%"=="" set AI_PROVIDER=ollama
+if "%AI_PROVIDER%"=="ollama" (
+  echo [MailPilot] Checking local Ollama...
+  curl -s http://127.0.0.1:11434/api/tags >nul 2>nul && echo [MailPilot] Ollama is running. || echo [MailPilot] WARNING: Ollama not reachable. Start Ollama, then run: ollama pull qwen3:1.7b
+) else (
+  echo [MailPilot] AI provider: %AI_PROVIDER% (configured in .env). Skipping local Ollama check.
+)
 
 echo [MailPilot] Starting dashboard on http://127.0.0.1:8501 (local only)...
 .venv\Scripts\python.exe -m streamlit run app.py --server.address 127.0.0.1 --server.port 8501 --server.headless true

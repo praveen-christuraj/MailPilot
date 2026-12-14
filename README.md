@@ -1,6 +1,6 @@
 # MailPilot Local ✉️
 
-Local-first Gmail management assistant. The dashboard, database, application logic, and AI inference run locally; Gmail API requests require internet. Email content is **never** sent to a hosted AI service.
+Local-first Gmail management assistant. The dashboard, database, and application logic run locally; Gmail API requests require internet. The AI layer is **provider-agnostic**: it uses a local Ollama model by default, or any compatible cloud model you configure in `.env`. Email content is only ever sent to the AI provider you explicitly configure — with a local provider, inference stays on your device.
 
 > Full design: [`docs/IMPLEMENTATION_PLAN.md`](docs/IMPLEMENTATION_PLAN.md) · Plan status/gaps: [`docs/IMPLEMENTATION_STATUS.md`](docs/IMPLEMENTATION_STATUS.md) · Docker guide: [`docs/DOCKER_SETUP.md`](docs/DOCKER_SETUP.md) · OAuth guide: [`docs/OAUTH_SETUP.md`](docs/OAUTH_SETUP.md) · Safety rules: [`docs/SECURITY.md`](docs/SECURITY.md)
 
@@ -8,11 +8,40 @@ Local-first Gmail management assistant. The dashboard, database, application log
 
 - Multiple Gmail accounts with separate credentials and account-scoped data.
 - Read-only Gmail scope by default; bounded inbox sync and message metadata.
-- Local Ollama + Qwen3 1.7B for classification, summaries, and reply suggestions; no cloud fallback.
+- Provider-agnostic AI: local Ollama by default, or any OpenAI-compatible, Anthropic, Gemini, or Azure model configured in `.env` (`AI_PROVIDER`, `AI_BASE_URL`, `AI_API_KEY`, `AI_MODEL`).
+- A conversational **Ask MailPilot** assistant that interprets plain-language requests, runs the right read-only capability, and explains the result.
 - A Gmail-style two-pane inbox, in-app setup manual, illustrated workflow examples, and account-scoped local reply drafts.
 - Cleanup recommendations with exclusions, estimates, and per-item review. Scheduled scans are not enabled.
 - Writes are behind approval records, dry-run defaults, a kill-switch, idempotency checks, and audit logging. Permanent deletion and automatic sending are not implemented.
 - SQLite, run history, CSV/JSON exports, and optional notifications.
+
+## Configure any AI model
+
+Copy `.env.example` to `.env`, then set one provider. No code changes are needed to switch.
+
+```bash
+# Local Ollama (default, fully on-device)
+AI_PROVIDER=ollama
+AI_BASE_URL=http://127.0.0.1:11434
+AI_MODEL=qwen3:1.7b
+
+# OpenAI
+AI_PROVIDER=openai
+AI_BASE_URL=https://api.openai.com/v1
+AI_API_KEY=sk-...
+AI_MODEL=gpt-4o-mini
+
+# Any OpenAI-compatible endpoint (DeepSeek, Groq, Mistral, Together,
+# OpenRouter, LM Studio, vLLM, Ollama /v1, …)
+AI_PROVIDER=openai_compatible
+AI_BASE_URL=https://api.deepseek.com/v1
+AI_API_KEY=sk-...
+AI_MODEL=deepseek-chat
+```
+
+Anthropic (`anthropic`), Gemini (`gemini`), and Azure (`azure`) are also supported. See [`docs/AI_PROVIDERS.md`](docs/AI_PROVIDERS.md) for the full endpoint table and [`docs/FUTURE_ROADMAP.md`](docs/FUTURE_ROADMAP.md) for the improvement plan.
+
+> **Privacy:** a cloud provider receives the email text you ask about. Keep `AI_PROVIDER=ollama` for fully local inference.
 
 ## Choose how to run
 
@@ -71,13 +100,14 @@ When MailPilot opens, the **Getting started** page walks through local setup, Gm
 - Gmail uses `readonly` scope by default. Scope upgrades require explicit configuration and reconnecting OAuth.
 - Full-mail scope is forbidden; permanent delete, empty Trash, and delete-all are unavailable.
 - Original Gmail bodies are fetched on demand and not persisted; local reply drafts are stored on-device until the user deletes them.
-- Email is untrusted input to local AI; the model cannot access Gmail action tools.
+- Email is untrusted input to the configured AI provider; the model cannot access Gmail action tools.
+- Cloud AI is opt-in: if you configure a cloud provider, the email text you ask about is sent to that provider under its privacy terms.
 - Writes are human-approved and kill-switch gated; dry-run is the default.
 - Docker dashboard is bound to host loopback (`127.0.0.1`); do not change it to `0.0.0.0` unless you intend network exposure.
 
 ## Project layout
 
-`app.py`, `pages/`, and `mailpilot/ui.py` contain the Streamlit workspace and shared theme; `assets/` holds the app icon and in-app illustrations; other `mailpilot/` packages separate core, Gmail, AI, policy, workflows, storage, notifications, and reporting; `config/` contains non-secret defaults; `docs/` contains setup, safety, plan, and Docker guides.
+`app.py`, `pages/`, and `mailpilot/ui.py` contain the Streamlit workspace and shared theme; `assets/` holds the app icon and in-app illustrations; other `mailpilot/` packages separate core, Gmail, AI (including `ai/providers/` for Ollama, OpenAI-compatible, Anthropic, Gemini, and Azure), the conversational `agent/`, policy, workflows, storage, notifications, and reporting; `config/` contains non-secret defaults; `docs/` contains setup, safety, provider, roadmap, plan, and Docker guides.
 
 ## Verification
 
